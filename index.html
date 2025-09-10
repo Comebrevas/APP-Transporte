@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Transporte Público</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { font-family: Arial, sans-serif; background-color: #dff6f9; margin: 0; padding: 20px; text-align: center; }
+    h1 { color: #0077cc; margin-bottom: 20px; }
+    select, button { display: block; width: 90%; max-width: 400px; margin: 10px auto; padding: 14px; font-size: 16px; border-radius: 8px; border: none; }
+    select { border: 1px solid #ccc; background: #fff; }
+    button.buscar { background: #2e9e41; color: white; }
+    button.bus { background: #ff8800; color: white; }
+    table { width: 95%; margin: 20px auto; border-collapse: collapse; background: white; }
+    th, td { border: 1px solid #ddd; padding: 8px; font-size: 14px; }
+    th { background-color: #0099cc; color: white; }
+    .proximo { font-weight: bold; color: red; }
+    .resultado { margin-top: 20px; }
+  </style>
+  <!-- Autor: Pedro Luis Iglesias Castaño | Proyecto: AutoSalva | Protección activa -->
+  <script>
+  (async () => {
+    try {
+      const resp = await fetch("licencia.txt");
+      const clave = (await resp.text()).trim();
+      if (clave !== "Chimba1973") {
+        document.body.innerHTML = "<h2 style='color:red;padding:40px'>🚫 Esta aplicación ha sido desactivada.<br>Contacte con el desarrollador.</h2>";
+        throw new Error("Clave incorrecta");
+      }
+    } catch (e) {
+      document.body.innerHTML = "<h2 style='color:red;padding:40px'>🚫 Esta aplicación no tiene licencia válida.<br>Contacte con el desarrollador.</h2>";
+    }
+  })();
+  </script>
+</head>
+<body>
+  <h1>Transporte Público</h1>
+
+  <label for="origen">📍 ¿Dónde estás?</label>
+  <select id="origen"></select>
+
+  <label for="destino">🎯 ¿Dónde vas?</label>
+  <select id="destino"></select>
+
+  <label for="tipoDia">📅 Día</label>
+  <select id="tipoDia">
+    <option value="laboral">Laborales</option>
+    <option value="sabado">Sábados</option>
+    <option value="festivo">Festivos</option>
+  </select>
+
+  <button class="buscar" onclick="buscarProximo()">🚌 Buscar próximo autobús</button>
+  <button class="bus" onclick="estoyEnBus()">📡 Estoy en el bus</button>
+
+  <div id="resultado" class="resultado"></div>
+
+<script>
+const lineas = {
+  "M166_ida": { paradas: ["Sanlúcar la Mayor - Centro","Espartinas - Loreto","Espartinas - Centro","Espartinas - Av. Andalucía","Sevilla - Plaza de Armas / Chapina"],
+                 laboral: ["06:00","07:15","07:45","12:00","14:00","16:00","17:00","19:30"], sabado:[], festivo:[] },
+  "M166_vuelta": { paradas: ["Sevilla - Plaza de Armas / Chapina","Espartinas - Av. Andalucía","Espartinas - Centro","Espartinas - Loreto","Sanlúcar la Mayor - Centro"],
+                 laboral: ["07:00","08:30","09:30","13:00","15:00","17:00","18:00","20:30"], sabado:[], festivo:[] },
+  "M167_ida": { paradas: ["Villanueva del Ariscal - Cuatro Caminos","Espartinas - Centro","Sevilla - Plaza de Armas / Chapina"],
+                 laboral: ["07:00","09:00","10:00","11:00"], sabado:[], festivo:[] },
+  "M167_vuelta": { paradas: ["Sevilla - Plaza de Armas / Chapina","Espartinas - Centro","Villanueva del Ariscal - Cuatro Caminos"],
+                 laboral: ["08:00","10:00","11:00","12:00"], sabado:[], festivo:[] },
+  "M168_ida": { paradas: ["Umbrete - Av. Poetas","Espartinas - Loreto","Espartinas - Centro","Espartinas - Av. Andalucía","Benacazón - Centro","Sevilla - Plaza de Armas / Chapina"],
+                 laboral: ["06:50","07:20","07:50","08:50","09:50","10:20","12:50","13:50","14:50","15:50","16:50","19:50","21:20"], sabado:[], festivo:[] },
+  "M168_vuelta": { paradas: ["Sevilla - Plaza de Armas / Chapina","Benacazón - Centro","Espartinas - Av. Andalucía","Espartinas - Centro","Espartinas - Loreto","Umbrete - Av. Poetas"],
+                 laboral: ["07:30","08:00","08:30","09:30","10:30","11:00","13:30","14:30","15:30","16:30","17:30","20:30","22:00"], sabado:[], festivo:[] }
+};
+
+const pueblos = {
+  "Sanlúcar": ["Sanlúcar la Mayor - Centro"],
+  "Villanueva": ["Villanueva del Ariscal - Cuatro Caminos"],
+  "Umbrete": ["Umbrete - Av. Poetas"],
+  "Espartinas": ["Espartinas - Loreto","Espartinas - Centro","Espartinas - Av. Andalucía"],
+  "Benacazón": ["Benacazón - Centro"],
+  "Sevilla": ["Sevilla - Plaza de Armas / Chapina"]
+};
+
+function rellenarSelect(id){
+  const sel=document.getElementById(id);
+  Object.entries(pueblos).forEach(([pueblo,ps])=>{
+    const grp=document.createElement("optgroup");
+    grp.label=pueblo;
+    ps.forEach(par=>{
+      const opt=document.createElement("option");
+      opt.value=par; opt.textContent=par; grp.appendChild(opt);
+    });
+    sel.appendChild(grp);
+  });
+}
+rellenarSelect("origen");
+rellenarSelect("destino");
+
+function hhmmToMin(hhmm){ const [h,m]=hhmm.split(":").map(Number); return h*60+m; }
+
+function buscarProximo(){
+  const origen=document.getElementById("origen").value;
+  const destino=document.getElementById("destino").value;
+  const tipoDia=document.getElementById("tipoDia").value;
+  let resultados=[];
+
+  Object.entries(lineas).forEach(([cod,datos])=>{
+    if(datos.paradas.includes(origen) && datos.paradas.includes(destino)){
+      const idxO=datos.paradas.indexOf(origen);
+      const idxD=datos.paradas.indexOf(destino);
+      if(idxO<idxD){
+        (datos[tipoDia]||[]).forEach(h=>{
+          resultados.push({linea:cod,hora:h});
+        });
+      }
+    }
+  });
+
+  resultados.sort((a,b)=>hhmmToMin(a.hora)-hhmmToMin(b.hora));
+
+  if(resultados.length===0){
+    document.getElementById("resultado").innerHTML="<p>No hay servicio directo en este día.</p>";
+    return;
+  }
+
+  const ahora=new Date(); const actual=ahora.getHours()*60+ahora.getMinutes();
+  let marcado=false;
+  let html="<table><tr><th>Línea</th><th>Horario</th></tr>";
+  resultados.forEach(r=>{
+    const min=hhmmToMin(r.hora);
+    let cls="";
+    if(!marcado && min>actual){ cls=" class='proximo'"; marcado=true; }
+    html+=`<tr${cls}><td>${r.linea}</td><td>${r.hora}</td></tr>`;
+  });
+  html+="</table>";
+  document.getElementById("resultado").innerHTML=html;
+}
+
+function estoyEnBus(){
+  document.getElementById("resultado").innerHTML="📡 Compartiendo ubicación en tiempo real desde el bus (modo demostración)";
+}
+
+document.getElementById("tipoDia").value="laboral";
+document.getElementById("origen").value="Espartinas - Loreto";
+document.getElementById("destino").value="Sevilla - Plaza de Armas / Chapina";
+</script>
+</body>
+</html>
